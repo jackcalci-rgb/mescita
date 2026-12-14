@@ -130,16 +130,18 @@ class OdooClient:
         return base64.b64decode(b) if b else None
 
     def inventario_vini(self):
-        """Inventario completo dei vini con giacenza, categoria (POS o prodotto) e costo.
-        Ritorna [{id, name, qty, prezzo, categoria}]."""
+        """Inventario completo dei vini con giacenza, categoria (POS o prodotto), costo e prezzo di vendita.
+        Ritorna [{id, name, qty, prezzo, prezzo_vendita, categoria, ordinabile}]."""
         if self.demo:
             nomi = {"spumante": "Bollicine", "bianco_leggero": "Vini Bianchi", "bianco_corposo": "Vini Bianchi",
                     "rosso_leggero": "Vini Rossi", "rosso_corposo": "Vini Rossi", "dolce": "Vini Dolci"}
             return [{"id": v["id"], "name": v["name"], "qty": v["qty"], "prezzo": v["prezzo"],
+                     "prezzo_vendita": v.get("prezzo_vendita"),
                      "categoria": nomi.get(v["categ"], "")} for v in self._demo_stock.values()]
         campo = os.getenv("ODOO_CAMPO_PREZZO", "standard_price")
         pos = self._campo_pos_categ()
-        campi = ["display_name", "qty_available", campo, "categ_id"] + ([pos] if pos else [])
+        # list_price: prezzo di vendita (senza IVA), per la carta vini del sito
+        campi = ["display_name", "qty_available", campo, "list_price", "categ_id"] + ([pos] if pos else [])
         # "Disponibile nell'ordine fai da te" (Odoo 17+): se il campo esiste lo passiamo al sito
         try:
             ordc = "self_order_available" if "self_order_available" in self._call("product.product", "fields_get", attributes=["type"]) else None
@@ -167,7 +169,7 @@ class OdooClient:
             return scelta or (p["categ_id"][1] if p.get("categ_id") else "")
 
         return sorted(({"id": p["id"], "name": p["display_name"], "qty": p["qty_available"],
-                        "prezzo": p.get(campo), "categoria": categoria(p),
+                        "prezzo": p.get(campo), "prezzo_vendita": p.get("list_price"), "categoria": categoria(p),
                         "ordinabile": bool(p.get("self_order_available", True))} for p in prodotti),
                       key=lambda v: (v["categoria"], v["name"]))
 

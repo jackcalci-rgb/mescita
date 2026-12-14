@@ -818,7 +818,7 @@ def inventario(request: Request):
         righe.append({"id": v["id"], "nome": v["name"], "categoria": v["categoria"] or "Senza categoria",
                       "giacenza_odoo": giacenza, "in_mescita": in_mescita, "disponibili": disp,
                       "ordinabile": v.get("ordinabile", True),
-                      "prezzo": v.get("prezzo"), "valore": round(disp * (v.get("prezzo") or 0), 2)})
+                      "prezzo": v.get("prezzo"), "prezzo_vendita": v.get("prezzo_vendita"), "valore": round(disp * (v.get("prezzo") or 0), 2)})
     return {"aggiornato": datetime.now().isoformat(timespec="seconds"), "righe": righe,
             "bottiglie": sum(r["disponibili"] for r in righe),
             "in_mescita": sum(r["in_mescita"] for r in righe),
