@@ -109,7 +109,15 @@ table.inv .n{text-align:right;white-space:nowrap}
 table.inv tr.grp td{background:var(--soft);font-weight:700;font-size:13px;padding:8px 14px}
 table.inv tr.low td:first-child{box-shadow:inset 3px 0 var(--warn)}table.inv tr.zero{opacity:.55}
 table.inv .pill svg.i{width:13px;height:13px}
-@media (max-width:640px){table.inv .hide-m{display:none}table.inv td,table.inv th{padding:9px 10px}table.inv .pill{display:none}}
+@media (max-width:640px){table.inv .hide-m{display:none}table.inv td,table.inv th{padding:9px 8px}table.inv th{font-size:11px;letter-spacing:0;white-space:normal}table.inv .pill{display:none}table.inv .ric{gap:4px}table.inv .ric-bar{width:40px}table.inv .ric b{min-width:26px;font-size:12px}}
+/* ricarico: barra 1x-5x a fasce colorate, riempita fino al ricarico del vino */
+.ric{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;white-space:nowrap}
+.ric-bar{position:relative;width:72px;height:7px;border-radius:4px;overflow:hidden;flex:none;
+  background:linear-gradient(90deg,var(--bad) 0 24.5%,var(--card) 24.5% 25.5%,var(--warn) 25.5% 49.5%,var(--card) 49.5% 50.5%,#7fa83a 50.5% 74.5%,var(--card) 74.5% 75.5%,var(--ok) 75.5%)}
+.ric-bar i{position:absolute;top:0;bottom:0;right:0;background:var(--card);opacity:.72}
+.ric b{font-size:13px;min-width:34px;text-align:right}
+.ric-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);margin:0 0 10px}
+.ric-leg span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;background:var(--c)}
 /* ordini */
 .ord-param{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:14px;color:var(--muted);margin-bottom:6px}
 .ord-param label{display:flex;align-items:center;gap:6px}.ord-param select{width:auto;padding:7px 10px}
@@ -283,9 +291,10 @@ dialog::backdrop{background:rgba(27,25,24,.45);backdrop-filter:blur(2px)}
       <select id="invCat" onchange="disegnaInv()" style="width:auto"></select>
       <label class="small muted" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="invEsauriti" onchange="disegnaInv()" style="width:auto"> mostra esauriti</label>
     </div>
+    <div class="ric-leg"><b>Ricarico (vendita / costo Odoo):</b><span style="--c:var(--bad)">sotto 2×</span><span style="--c:var(--warn)">2–3×</span><span style="--c:#7fa83a">3–4×</span><span style="--c:var(--ok)">4× e oltre</span></div>
     <div class="card" style="padding:0;overflow:hidden"><table class="inv"><thead><tr>
       <th data-k="nome">Vino</th><th data-k="disponibili" class="n">Disponibili</th><th data-k="in_mescita" class="n">In mescita</th>
-      <th data-k="giacenza_odoo" class="n hide-m">Odoo</th><th data-k="prezzo" class="n hide-m">Costo</th><th data-k="valore" class="n hide-m">Valore</th>
+      <th data-k="giacenza_odoo" class="n hide-m">Odoo</th><th data-k="prezzo" class="n hide-m">Costo</th><th data-k="prezzo_vendita" class="n hide-m">Vendita</th><th data-k="ricarico">Ricarico</th><th data-k="valore" class="n hide-m">Valore</th>
     </tr></thead><tbody id="invBody"></tbody></table></div>
   </section>
 
@@ -343,6 +352,16 @@ const ic = n => `<svg class="i"><use href="#i-${n}"/></svg>`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attr = o => esc(JSON.stringify(o));
 const euro = n => n == null ? '' : Number(n).toLocaleString('it-IT', {style:'currency', currency:'EUR'});
+// Ricarico = prezzo di vendita Odoo / costo Odoo. Fasce: sotto 2x, 2-3x, 3-4x, da 4x in su.
+const RIC_FASCE = [[2, 'var(--bad)'], [3, 'var(--warn)'], [4, '#7fa83a'], [Infinity, 'var(--ok)']];
+const ricX = (costo, vendita) => costo > 0 && vendita > 0 ? vendita / costo : null;
+function ricarico(costo, vendita){
+  const x = ricX(costo, vendita);
+  if (x == null) return '';
+  const col = RIC_FASCE.find(f => x < f[0])[1], fino = Math.min(100, Math.max(2, (x - 1) / 4 * 100));
+  const t = x.toLocaleString('it-IT', {maximumFractionDigits:1});
+  return `<span class="ric" title="Ricarico ${t}× · vendita ${euro(vendita)} / costo ${euro(costo)}"><span class="ric-bar"><i style="left:${fino}%"></i></span><b style="color:${col}">${t}×</b></span>`;
+}
 const faccia = f => f === 'sorridente' ? '😊' : '😠';
 const data = d => d ? new Date(d).toLocaleDateString('it-IT', {day:'numeric', month:'short'}) : '';
 let INFO, ME, STOCK = [], BOTT = [], APERTE = [], ULTIMA_POS = null;
@@ -417,6 +436,8 @@ function disegnaBottiglie(){
           <span>${ic('clock')}${b.giorni === 0 ? 'aperta oggi' : 'aperta da ' + b.giorni + ' gg'} · max ${b.max_giorni}</span>
           ${b.aperta_da ? `<span>${ic('user')}${esc(b.aperta_da)}</span>` : ''}
           ${b.costosa ? `<span class="pill p-warn">${ic('euro')}${euro(b.prezzo)}</span>` : ''}
+          ${b.prezzo_vendita ? `<span title="Prezzo di vendita della bottiglia in Odoo">${ic('receipt')}vendita ${euro(b.prezzo_vendita)}</span>` : ''}
+          ${ME.ruolo === 'admin' ? ricarico(b.prezzo, b.prezzo_vendita) : ''}
         </div>
       </div>
       <div class="row" style="justify-content:space-between">${bicchieri(b.calici)}<div class="count-big">${b.calici}<small> / ${INFO.calici_per_bottiglia}</small></div></div>
@@ -511,7 +532,7 @@ function filtraVini(){
   const q = ($('cerca').value || '').toLowerCase();
   const vv = STOCK.filter(v => v.name.toLowerCase().includes(q));
   $('vini').innerHTML = vv.map(v => `<button class="wine ${SCELTO && SCELTO.id === v.id ? 'sel' : ''}" onclick="scegli(${v.id})">
-      ${ic('bottle')}<div class="grow"><div class="n">${esc(v.name)}</div><div class="small muted">${v.qty} in stock${v.prezzo ? ' · ' + euro(v.prezzo) : ''}</div></div>
+      ${ic('bottle')}<div class="grow"><div class="n">${esc(v.name)}</div><div class="small muted">${v.qty} in stock${v.prezzo ? ' · costo ' + euro(v.prezzo) : ''}${v.prezzo_vendita ? ' · vendita ' + euro(v.prezzo_vendita) : ''}</div>${ME.ruolo === 'admin' ? `<div style="margin-top:3px">${ricarico(v.prezzo, v.prezzo_vendita)}</div>` : ''}</div>
       ${v.prezzo > INFO.soglia_prezzo ? `<span class="pill p-warn">${ic('euro')}oltre ${euro(INFO.soglia_prezzo)}</span>` : ''}</button>`).join('')
     || `<div class="empty small">Nessun vino trovato</div>`;
 }
@@ -705,6 +726,7 @@ function disegnaInv(){
   if (!INV) return;
   const q = $('invCerca').value.trim().toLowerCase(), cat = $('invCat').value, esa = $('invEsauriti').checked;
   const {k, dir} = INV_SORT;
+  INV.righe.forEach(r => r.ricarico = ricX(r.prezzo, r.prezzo_vendita));
   const righe = INV.righe.filter(r => (!q || r.nome.toLowerCase().includes(q)) && (!cat || r.categoria === cat) && (esa || r.disponibili > 0))
     .sort((a, b) => (typeof a[k] === 'string' ? a[k].localeCompare(b[k]) : (a[k] || 0) - (b[k] || 0)) * dir);
   const gruppi = {};
@@ -712,15 +734,17 @@ function disegnaInv(){
   document.querySelectorAll('table.inv th').forEach(th => th.classList.toggle('on', th.dataset.k === k));
   $('invBody').innerHTML = Object.keys(gruppi).sort().map(g => {
     const rr = gruppi[g], tot = rr.reduce((s, r) => s + r.disponibili, 0), val = rr.reduce((s, r) => s + r.valore, 0);
-    return `<tr class="grp"><td>${esc(g)}</td><td class="n">${num(tot)}</td><td class="n">${rr.reduce((s, r) => s + r.in_mescita, 0) || ''}</td><td class="hide-m"></td><td class="hide-m"></td><td class="n hide-m">${euro(val)}</td></tr>`
+    return `<tr class="grp"><td>${esc(g)}</td><td class="n">${num(tot)}</td><td class="n">${rr.reduce((s, r) => s + r.in_mescita, 0) || ''}</td><td class="hide-m"></td><td class="hide-m"></td><td class="hide-m"></td><td></td><td class="n hide-m">${euro(val)}</td></tr>`
       + rr.map(r => `<tr class="${r.disponibili === 0 ? 'zero' : r.disponibili < 3 ? 'low' : ''}">
           <td>${esc(r.nome)}</td>
           <td class="n"><b>${num(r.disponibili)}</b>${r.disponibili > 0 && r.disponibili < 3 ? ' <span class="pill p-warn">scorta bassa</span>' : r.disponibili === 0 ? ' <span class="pill p-bad">esaurito</span>' : ''}</td>
           <td class="n">${r.in_mescita ? `<span class="pill p-neutral">${ic('glass')}${r.in_mescita}</span>` : ''}</td>
           <td class="n hide-m muted">${num(r.giacenza_odoo)}</td>
           <td class="n hide-m muted">${r.prezzo ? euro(r.prezzo) : ''}</td>
+          <td class="n hide-m">${r.prezzo_vendita ? euro(r.prezzo_vendita) : ''}</td>
+          <td>${ricarico(r.prezzo, r.prezzo_vendita)}</td>
           <td class="n hide-m">${r.valore ? euro(r.valore) : ''}</td></tr>`).join('');
-  }).join('') || `<tr><td colspan="6" class="muted" style="text-align:center;padding:24px">Nessun vino trovato.</td></tr>`;
+  }).join('') || `<tr><td colspan="8" class="muted" style="text-align:center;padding:24px">Nessun vino trovato.</td></tr>`;
 }
 document.querySelectorAll('table.inv th').forEach(th => th.onclick = () => {
   INV_SORT = {k: th.dataset.k, dir: INV_SORT.k === th.dataset.k ? -INV_SORT.dir : (th.dataset.k === 'nome' ? 1 : -1)}; disegnaInv();

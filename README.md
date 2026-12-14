@@ -95,4 +95,6 @@ La scheda **Inventario** mostra tutti i vini con la giacenza letta da Odoo in te
 disponibili = giacenza Odoo − aperte in mescita
 ```
 
+**Prezzo di vendita e ricarico.** Accanto al costo c'è il prezzo di vendita della bottiglia (campo "Prezzo di vendita", `list_price`, del prodotto in Odoo) e una barra del ricarico (vendita / costo) a fasce: rosso sotto 2×, arancio 2–3×, verde chiaro 3–4×, verde da 4× in su. Il prezzo di vendita compare anche sulle bottiglie aperte e nella scelta "Apri bottiglia"; la barra del ricarico la vede solo l'amministratore. I prezzi si leggono soltanto, l'app non li modifica su Odoo.
+
 I vini sono raggruppati per categoria POS (Vini Bianchi, Vini Rossi, Bollicine…) con i totali per gruppo. La tabella ha la ricerca e il filtro per categoria, si ordina cliccando sulle colonne e mostra il valore a costo. I vini sotto le 3 bottiglie sono segnati in giallo.

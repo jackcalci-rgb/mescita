@@ -333,7 +333,29 @@ def apri_sessione():
 def bottiglie_aperte():
     with db() as c:
         rows = c.execute("SELECT * FROM bottiglie WHERE stato != 'chiusa' ORDER BY aperta_il, id").fetchall()
-        return [serializza(r) for r in rows]
+    out = [serializza(r) for r in rows]
+    vendita = prezzi_vendita({b["product_id"] for b in out})
+    for b in out:
+        b["prezzo_vendita"] = vendita.get(b["product_id"])
+    return out
+
+
+_PREZZI_VENDITA = {"t": 0, "map": {}}
+
+
+def prezzi_vendita(product_ids):
+    """{product_id: prezzo di vendita Odoo}, tenuto in memoria 10 minuti. Solo lettura;
+    se Odoo non risponde le bottiglie si vedono comunque, senza prezzo."""
+    import time
+    cache = _PREZZI_VENDITA
+    mancanti = [i for i in product_ids if i not in cache["map"]]
+    if time.time() - cache["t"] > 600 or mancanti:
+        try:
+            cache["map"].update(odoo.prezzi_vendita(list(product_ids)))
+            cache["t"] = time.time()
+        except Exception:
+            logging.getLogger("mescita").warning("prezzi di vendita non letti da Odoo", exc_info=True)
+    return cache["map"]
 
 
 class NuovaBottiglia(BaseModel):
