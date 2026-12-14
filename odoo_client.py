@@ -27,12 +27,12 @@ class OdooClient:
         self.demo = not self.url
         self._uid = None
         self._demo_stock = {
-            1: {"id": 1, "prezzo": 28, "name": "Franciacorta Brut", "qty": 6, "categ": "spumante"},
-            2: {"id": 2, "prezzo": 14, "name": "Vermentino di Gallura", "qty": 10, "categ": "bianco_leggero"},
-            3: {"id": 3, "prezzo": 32, "name": "Chardonnay barrique", "qty": 4, "categ": "bianco_corposo"},
-            4: {"id": 4, "prezzo": 24, "name": "Pinot Nero Alto Adige", "qty": 5, "categ": "rosso_leggero"},
-            5: {"id": 5, "prezzo": 55, "name": "Barolo DOCG", "qty": 3, "categ": "rosso_corposo"},
-            6: {"id": 6, "prezzo": 48, "name": "Passito di Pantelleria", "qty": 2, "categ": "dolce"},
+            1: {"id": 1, "prezzo": 28, "prezzo_vendita": 65, "name": "Franciacorta Brut", "qty": 6, "categ": "spumante"},
+            2: {"id": 2, "prezzo": 14, "prezzo_vendita": 52, "name": "Vermentino di Gallura", "qty": 10, "categ": "bianco_leggero"},
+            3: {"id": 3, "prezzo": 32, "prezzo_vendita": 70, "name": "Chardonnay barrique", "qty": 4, "categ": "bianco_corposo"},
+            4: {"id": 4, "prezzo": 24, "prezzo_vendita": 55, "name": "Pinot Nero Alto Adige", "qty": 5, "categ": "rosso_leggero"},
+            5: {"id": 5, "prezzo": 55, "prezzo_vendita": 240, "name": "Barolo DOCG", "qty": 3, "categ": "rosso_corposo"},
+            6: {"id": 6, "prezzo": 48, "prezzo_vendita": 85, "name": "Passito di Pantelleria", "qty": 2, "categ": "dolce"},
         }
         # ordini POS finti per la demo (calici con attributo produttore)
         self._demo_pos = [
@@ -102,8 +102,10 @@ class OdooClient:
             tot.setdefault(pid, {"id": pid, "name": pname, "qty": 0, "categ": None})
             tot[pid]["qty"] += q["quantity"]
         prezzi = self.prezzi(list(tot))
+        vendita = self.prezzi_vendita(list(tot))
         for pid, v in tot.items():
             v["prezzo"] = prezzi.get(pid)
+            v["prezzo_vendita"] = vendita.get(pid)
         return sorted(tot.values(), key=lambda v: v["name"])
 
     def catalogo_vini(self):
@@ -199,6 +201,15 @@ class OdooClient:
         campo = os.getenv("ODOO_CAMPO_PREZZO", "standard_price")
         return {p["id"]: p.get(campo) for p in
                 self._call("product.product", "read", list(product_ids), fields=[campo])}
+
+    def prezzi_vendita(self, product_ids):
+        """{product_id: prezzo di vendita} dal campo list_price del prodotto in Odoo (solo lettura)."""
+        if self.demo:
+            return {i: self._demo_stock[i].get("prezzo_vendita") for i in product_ids if i in self._demo_stock}
+        if not product_ids:
+            return {}
+        return {p["id"]: p.get("list_price") for p in
+                self._call("product.product", "read", list(product_ids), fields=["list_price"])}
 
     # --- scarico a fine sessione -----------------------------------------
     def scarica_bottiglia(self, product_id: int, quante: int = 1):
