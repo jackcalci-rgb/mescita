@@ -243,7 +243,7 @@ dialog::backdrop{background:rgba(27,25,24,.45);backdrop-filter:blur(2px)}
       <h2>Dove sono i vini</h2>
       <a class="btn-ghost btn-sm" href="/static/schema-frighi.pdf" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px"><svg class="i"><use href="#i-print"/></svg>Schema dei frighi (PDF)</a>
     </div>
-    <p class="muted small" style="margin-top:0">Prendi la bottiglia dal posto in rosso (esposizione) e rimetti lo stesso vino dalla scorta. Frigo 1 = esposizione, Frigo 2 = scorta rossi (ripiani in legno), Frigo 3 = nero: bianchi, macerati e bollicine. Ripiani contati dall'alto, posti da sinistra.</p>
+    <p class="muted small" style="margin-top:0">Prendi la bottiglia dal posto in rosso (esposizione) e rimetti lo stesso vino dalla scorta. Frigo esposizione = la vetrina, Frigo rossi = scorta dei rossi (ripiani in legno), Frigo esterno = lo stock di bianchi, macerati e bollicine. Ripiani contati dall'alto, posti da sinistra.</p>
     <div style="position:relative"><span style="position:absolute;left:12px;top:11px;color:var(--muted)"><svg class="i"><use href="#i-search"/></svg></span>
       <input id="doveCerca" placeholder="Cerca vino o produttore (anche quello del calice)" style="padding-left:40px" oninput="disegnaDove()" autocomplete="off"></div>
     <div class="filtri" id="doveFiltri"></div>
@@ -705,7 +705,7 @@ async function caricaDove(){
 function filtroDove(f){ DOVE_F = f; disegnaDove(); }
 function disegnaDove(){
   if (!DOVE) return;
-  const F = [['tutti', 'Tutti'], ['1', 'Frigo 1'], ['2', 'Frigo 2'], ['3', 'Frigo 3'], ['fuori', 'Cantina']];
+  const F = [['tutti', 'Tutti'], ['1', 'Esposizione'], ['2', 'Rossi'], ['3', 'Esterno'], ['fuori', 'Cantina']];
   $('doveFiltri').innerHTML = F.map(([k, n]) => `<button class="${DOVE_F === k ? 'on' : ''}" onclick="filtroDove('${k}')">${n}</button>`).join('');
   const q = ($('doveCerca').value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/).filter(Boolean);
   const nn = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');

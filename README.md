@@ -85,7 +85,7 @@ Il pulsante 🎁 sulla scheda di una bottiglia registra i calici che non passano
 
 ## Dove sono i vini (frighi e cantina)
 
-La scheda **Dove**, per tutti, dice dove prendere ogni vino: esposizione nel Frigo 1 (colonna sinistra 5 °C, destra rossi 14 °C, ripiano dall'alto, posto da sinistra, fila davanti o dietro), scorta nel Frigo 2 (rossi, ripiani in legno) o nel Frigo 3 (nero: bianchi, macerati e bollicine) e bottiglie in Cantina. Si cerca per vino o produttore e si può vedere un frigo ripiano per ripiano. Il pulsante apre lo schema da stampare (`static/schema-frighi.pdf`).
+La scheda **Dove**, per tutti, dice dove prendere ogni vino: **Frigo esposizione** (colonna sinistra 5 °C, destra rossi 14 °C, ripiano dall'alto, posto da sinistra, fila davanti o dietro), scorta nel **Frigo rossi** (ripiani in legno) o nel **Frigo esterno**, quello dello stock (bianchi, macerati e bollicine) e bottiglie in Cantina. Si cerca per vino o produttore e si può vedere un frigo ripiano per ripiano. Il pulsante apre lo schema da stampare (`static/schema-frighi.pdf`). Nel CSV i frighi restano numerati: 1 = esposizione, 2 = rossi, 3 = esterno.
 
 Il posto compare anche nella scelta "Apri bottiglia", sotto ogni bottiglia aperta e, in **Cassa → Calici da abbinare**, accanto ai calici di cui non c'è una bottiglia aperta: l'app cerca la bottiglia con il produttore scelto in cassa (o con l'abbinamento manuale, o con le parole del nome del calice) e dice dove prenderla.
 

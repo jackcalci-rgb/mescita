@@ -16,10 +16,12 @@ import os
 
 FILE = os.path.join(os.path.dirname(__file__), "dati", "posizioni-vini.csv")
 
+# Nel CSV i frighi sono numerati: qui i nomi che vede lo staff.
+NOMI_FRIGO = {"1": "Frigo esposizione", "2": "Frigo rossi", "3": "Frigo esterno"}
 FRIGHI = {
-    "1": "Frigo 1 · esposizione",
-    "2": "Frigo 2 · scorta rossi (ripiani in legno)",
-    "3": "Frigo 3 · nero: bianchi, macerati e bollicine",
+    "1": "Frigo esposizione: la vetrina (sinistra 5 °C, rossi a destra 14 °C)",
+    "2": "Frigo rossi: scorta dei rossi, ripiani in legno",
+    "3": "Frigo esterno: lo stock di bianchi, macerati e bollicine",
 }
 
 OBBLIGATORIE = ("odoo_product_id", "nome_odoo", "esposizione_frigo", "scorta_frigo", "fuori_frigo_luogo")
@@ -71,10 +73,10 @@ def leggi(testo):
 
 
 def testo_posto(p):
-    """Frase breve per lo staff, es. 'Frigo 1 sinistra · ripiano 3 · posto 5 · davanti'."""
+    """Frase breve per lo staff, es. 'Frigo esposizione sinistra · ripiano 3 · posto 5 · davanti'."""
     if p["tipo"] == "fuori":
         return p["luogo"]
-    pezzi = ["Frigo " + p["frigo"] + (" " + p["colonna"] if p.get("colonna") else "")]
+    pezzi = [NOMI_FRIGO.get(p["frigo"], "Frigo " + p["frigo"]) + (" " + p["colonna"] if p.get("colonna") else "")]
     if p.get("ripiano"):
         pezzi.append(f"ripiano {p['ripiano']}")
     if p.get("posto"):
