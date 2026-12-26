@@ -168,6 +168,17 @@ dialog::backdrop{background:rgba(27,25,24,.45);backdrop-filter:blur(2px)}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}#toast.err{background:var(--bad)}
 
 @media (max-width:860px){.dash{grid-template-columns:1fr}}
+.dove{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.posto{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:3px 8px;border-radius:8px;background:var(--soft);color:var(--ink);max-width:100%;line-height:1.35}.posto svg.i{flex:none}
+.posto svg.i{width:13px;height:13px}.posto.esp{background:var(--accent-soft);color:var(--accent)}.posto small{font-weight:500;color:var(--muted)}
+.posto.nessuno{color:var(--muted);font-weight:500}
+.dove-grp{margin:18px 0 8px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.ripiano{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.cella{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);font-size:13px;line-height:1.3}
+.cella b{display:block;font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em;margin-bottom:2px}
+.cella.dietro{background:var(--soft)}
+.filtri{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.filtri button{background:var(--soft);color:var(--muted);padding:7px 12px;font-size:13px}.filtri button.on{background:var(--ink);color:#fff}
 @media (max-width:720px){
   header{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg)}
   .stats{grid-template-columns:1fr 1fr}.stat{padding:10px}.stat .ico{width:32px;height:32px}
@@ -194,6 +205,7 @@ dialog::backdrop{background:rgba(27,25,24,.45);backdrop-filter:blur(2px)}
   <nav id="nav">
     <button data-tab="bottiglie" class="on"><svg class="i"><use href="#i-glass"/></svg>Bottiglie</button>
     <button data-tab="cassa"><svg class="i"><use href="#i-receipt"/></svg>Cassa <span class="count" id="nDa" hidden></span></button>
+    <button data-tab="dove"><svg class="i"><use href="#i-pin"/></svg>Dove</button>
     <button data-tab="storico"><svg class="i"><use href="#i-history"/></svg>Storico</button>
     <button data-tab="dashboard" class="solo-admin" hidden><svg class="i"><use href="#i-chart"/></svg>Dashboard</button>
     <button data-tab="ordini" class="solo-admin" hidden><svg class="i"><use href="#i-cart"/></svg>Ordini</button>
@@ -224,6 +236,26 @@ dialog::backdrop{background:rgba(27,25,24,.45);backdrop-filter:blur(2px)}
     <div class="list" id="daAbbinare"></div>
     <h3>Abbinamenti manuali</h3>
     <div class="list" id="abbList"></div>
+  </section>
+
+  <section class="tab" id="tab-dove" hidden>
+    <div class="row" style="justify-content:space-between;margin-bottom:14px">
+      <h2>Dove sono i vini</h2>
+      <a class="btn-ghost btn-sm" href="/static/schema-frighi.pdf" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px"><svg class="i"><use href="#i-print"/></svg>Schema dei frighi (PDF)</a>
+    </div>
+    <p class="muted small" style="margin-top:0">Prendi la bottiglia dal posto in rosso (esposizione) e rimetti lo stesso vino dalla scorta. Frigo 1 = esposizione, Frigo 2 = scorta rossi (ripiani in legno), Frigo 3 = nero: bianchi, macerati e bollicine. Ripiani contati dall'alto, posti da sinistra.</p>
+    <div style="position:relative"><span style="position:absolute;left:12px;top:11px;color:var(--muted)"><svg class="i"><use href="#i-search"/></svg></span>
+      <input id="doveCerca" placeholder="Cerca vino o produttore (anche quello del calice)" style="padding-left:40px" oninput="disegnaDove()" autocomplete="off"></div>
+    <div class="filtri" id="doveFiltri"></div>
+    <div id="doveLista"></div>
+    <p class="muted small" id="doveFonte"></p>
+    <div class="card solo-admin" hidden style="margin-top:14px">
+      <h3 style="margin-top:0">Aggiorna le posizioni</h3>
+      <p class="small muted" style="margin-top:-4px">Carica un nuovo file CSV con le stesse colonne (separatore ";"). Vale subito per tutti. L'app non scrive niente su Odoo.</p>
+      <div class="row" style="gap:8px"><input type="file" id="doveFile" accept=".csv,text/csv" style="width:auto">
+        <button class="btn btn-sm" onclick="caricaFileDove()">Carica</button>
+        <button class="btn-ghost btn-sm" id="doveReset" onclick="ripristinaDove()" hidden>Torna all'elenco originale</button></div>
+    </div>
   </section>
 
   <section class="tab" id="tab-storico" hidden>
@@ -343,6 +375,7 @@ dialog::backdrop{background:rgba(27,25,24,.45);backdrop-filter:blur(2px)}
   <symbol id="i-print" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M6 14h12v7H6z"/></symbol>
   <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></symbol>
   <symbol id="i-boxes" viewBox="0 0 24 24"><path d="M3 9h18v12H3zM3 9l2-5h14l2 5M10 13h4"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
 </svg>
 
@@ -384,6 +417,7 @@ function vai(tab){
   document.querySelectorAll('.tab').forEach(s => s.hidden = s.id !== 'tab-' + tab);
   if (tab === 'dashboard') caricaDash();
   if (tab === 'ordini') caricaOrdini();
+  if (tab === 'dove') caricaDove();
   clearInterval(TIMER_INV);
   if (tab === 'inventario') { caricaInv(); TIMER_INV = setInterval(() => { if (!document.hidden) caricaInv(); }, 60000); }
   try { localStorage.setItem('tab', tab); } catch (e) {}
@@ -441,6 +475,7 @@ function disegnaBottiglie(){
         </div>
       </div>
       <div class="row" style="justify-content:space-between">${bicchieri(b.calici)}<div class="count-big">${b.calici}<small> / ${INFO.calici_per_bottiglia}</small></div></div>
+      ${b.dove && b.dove.length ? `<div class="small muted" style="margin-top:-4px">Prossima bottiglia: ${doveHtml(b.dove)}</div>` : ''}
       ${b.autoconsumo ? `<div class="auto-note">di cui ${b.autoconsumo} in autoconsumo</div>` : ''}
       <div class="cassa pos" data-vino="${b.product_id}">${ic('receipt')}<span class="muted">Cassa: in caricamento…</span></div>
       <div class="actions">
@@ -532,7 +567,7 @@ function filtraVini(){
   const q = ($('cerca').value || '').toLowerCase();
   const vv = STOCK.filter(v => v.name.toLowerCase().includes(q));
   $('vini').innerHTML = vv.map(v => `<button class="wine ${SCELTO && SCELTO.id === v.id ? 'sel' : ''}" onclick="scegli(${v.id})">
-      ${ic('bottle')}<div class="grow"><div class="n">${esc(v.name)}</div><div class="small muted">${v.qty} in stock${v.prezzo ? ' · costo ' + euro(v.prezzo) : ''}${v.prezzo_vendita ? ' · vendita ' + euro(v.prezzo_vendita) : ''}</div>${ME.ruolo === 'admin' ? `<div style="margin-top:3px">${ricarico(v.prezzo, v.prezzo_vendita)}</div>` : ''}</div>
+      ${ic('bottle')}<div class="grow"><div class="n">${esc(v.name)}</div><div class="small muted">${v.qty} in stock${v.prezzo ? ' · costo ' + euro(v.prezzo) : ''}${v.prezzo_vendita ? ' · vendita ' + euro(v.prezzo_vendita) : ''}</div>${ME.ruolo === 'admin' ? `<div style="margin-top:3px">${ricarico(v.prezzo, v.prezzo_vendita)}</div>` : ''}${doveHtml(v.dove, true)}</div>
       ${v.prezzo > INFO.soglia_prezzo ? `<span class="pill p-warn">${ic('euro')}oltre ${euro(INFO.soglia_prezzo)}</span>` : ''}</button>`).join('')
     || `<div class="empty small">Nessun vino trovato</div>`;
 }
@@ -636,7 +671,7 @@ async function caricaPos(){
   const n = p.da_abbinare.length; $('nDa').hidden = !n; $('nDa').textContent = n;
   const opz = APERTE.map(v => `<option value="${v.vino_product_id}">${esc(v.nome)}</option>`).join('');
   $('daAbbinare').innerHTML = p.da_abbinare.map((d, i) => `<div class="card item">
-      <div class="grow"><div class="t"><span class="qty">${d.qty}×</span> ${esc(d.prodotto)}${d.produttore ? ' · ' + esc(d.produttore) : ''}</div><div class="small muted">${esc(d.esito)}</div></div>
+      <div class="grow"><div class="t"><span class="qty">${d.qty}×</span> ${esc(d.prodotto)}${d.produttore ? ' · ' + esc(d.produttore) : ''}</div><div class="small muted">${esc(d.esito)}</div>${(d.dove || []).map(v => `<div class="small" style="margin-top:4px"><span class="muted">Da aprire:</span> <b>${esc(v.nome)}</b>${doveHtml(v.posti, true)}</div>`).join('')}</div>
       ${APERTE.length ? `<select id="da${i}" style="width:auto;max-width:220px">${opz}</select><button class="btn-ghost btn-sm" data-d="${attr(d)}" onclick="aggAbb(JSON.parse(this.dataset.d), 'da${i}')">${ic('link')}Abbina</button>` : '<span class="muted small">nessuna bottiglia aperta</span>'}
     </div>`).join('') || `<div class="card item"><span class="pill p-ok">${ic('check')}Tutto assegnato</span><span class="muted small">Ogni calice in cassa è collegato a una bottiglia.</span></div>`;
 }
@@ -652,6 +687,64 @@ async function aggAbb(d, sel){
   toast('Abbinamento salvato'); await caricaPos(); caricaAbb();
 }
 async function delAbb(pid, prod){ await fetch(`/api/abbinamenti?calice_product_id=${pid}&produttore=${encodeURIComponent(prod)}`, {method:'DELETE'}); await caricaPos(); caricaAbb(); }
+
+// ---------------- dove sono i vini
+function doveHtml(posti, breve){
+  if (!posti || !posti.length) return breve ? '' : `<span class="posto nessuno">${ic('pin')}posto non segnato</span>`;
+  return `<div class="dove">${posti.map(p => `<span class="posto ${p.tipo === 'esposizione' ? 'esp' : ''}" title="${p.tipo === 'esposizione' ? 'Esposizione' : p.tipo === 'scorta' ? 'Scorta' : 'Fuori frigo'}">${ic(p.tipo === 'fuori' ? 'boxes' : 'pin')}${esc(p.testo)}${p.tipo !== 'esposizione' && p.bottiglie ? ` <small>${p.bottiglie} bt</small>` : ''}</span>`).join('')}</div>`;
+}
+let DOVE = null, DOVE_F = 'tutti';
+async function caricaDove(){
+  try { DOVE = await api('/api/posizioni'); } catch (e) { return; }
+  $('doveReset').hidden = DOVE.fonte !== 'caricato';
+  $('doveFonte').textContent = DOVE.fonte === 'caricato'
+    ? `Elenco caricato il ${new Date(DOVE.aggiornato).toLocaleString('it-IT')}${DOVE.da ? ' da ' + DOVE.da : ''} · ${DOVE.vini.length} vini. Le bottiglie per posto sono quelle del giorno dell'elenco.`
+    : `Elenco del 26/12/2026 · ${DOVE.vini.length} vini. Le bottiglie per posto sono quelle di quel giorno; la giacenza vera è quella di Odoo. Qualche posto può cambiare dopo la prova nei frighi.`;
+  disegnaDove();
+}
+function filtroDove(f){ DOVE_F = f; disegnaDove(); }
+function disegnaDove(){
+  if (!DOVE) return;
+  const F = [['tutti', 'Tutti'], ['1', 'Frigo 1'], ['2', 'Frigo 2'], ['3', 'Frigo 3'], ['fuori', 'Cantina']];
+  $('doveFiltri').innerHTML = F.map(([k, n]) => `<button class="${DOVE_F === k ? 'on' : ''}" onclick="filtroDove('${k}')">${n}</button>`).join('');
+  const q = ($('doveCerca').value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/).filter(Boolean);
+  const nn = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const qty = Object.fromEntries(STOCK.map(v => [v.id, v.qty]));
+  const vini = DOVE.vini.filter(v => q.every(p => nn(v.nome).includes(p)));
+  const scheda = v => `<div class="card item"><div class="grow"><div class="t">${esc(v.nome)}</div>
+      <div class="small muted">${v.product_id in qty ? qty[v.product_id] + ' in Odoo' : 'non in giacenza su Odoo'}${v.aperte ? ` · <b>${v.aperte} aperta${v.aperte > 1 ? 'e' : ''} in mescita</b>` : ''}</div>${doveHtml(v.posti)}</div></div>`;
+  if (DOVE_F === 'tutti') {
+    $('doveLista').innerHTML = `<div class="list">${vini.map(scheda).join('') || '<div class="card empty small">Nessun vino trovato</div>'}</div>`;
+    return;
+  }
+  if (DOVE_F === 'fuori') {
+    const fuori = vini.filter(v => v.posti.some(p => p.tipo === 'fuori'));
+    $('doveLista').innerHTML = `<div class="list">${fuori.map(scheda).join('') || '<div class="card empty small">Nessun vino</div>'}</div>`;
+    return;
+  }
+  // un frigo: ripiano per ripiano, come nello schema
+  const celle = [];
+  vini.forEach(v => v.posti.filter(p => p.frigo === DOVE_F).forEach(p => celle.push({v, p})));
+  const gruppi = {};
+  celle.forEach(c => { const k = `${c.p.colonna ? 'Colonna ' + c.p.colonna + ' · ' : ''}Ripiano ${c.p.ripiano || '?'}${c.p.tipo === 'scorta' && DOVE_F === '1' ? ' (scorta)' : ''}`;
+    (gruppi[k] = gruppi[k] || []).push(c); });
+  const ord = c => [c.p.colonna === 'destra' ? 1 : 0, c.p.ripiano || 99];
+  const chiavi = Object.keys(gruppi).sort((a, b) => { const x = ord(gruppi[a][0]), y = ord(gruppi[b][0]); return x[0] - y[0] || x[1] - y[1]; });
+  $('doveLista').innerHTML = (DOVE.frighi[DOVE_F] ? `<p class="small muted">${esc(DOVE.frighi[DOVE_F])}</p>` : '') + (chiavi.map(k => {
+    const cc = gruppi[k].sort((a, b) => (a.p.posto || 0) - (b.p.posto || 0) || (a.p.fila === 'dietro') - (b.p.fila === 'dietro') || a.v.nome.localeCompare(b.v.nome));
+    return `<div class="dove-grp">${esc(k)}</div><div class="ripiano">${cc.map(c => `<div class="cella ${c.p.fila === 'dietro' ? 'dietro' : ''}">
+      <b>${c.p.posto ? 'Posto ' + c.p.posto : 'Scorta'}${c.p.fila ? ' · ' + esc(c.p.fila) : ''}${c.p.tipo === 'scorta' && c.p.bottiglie ? ' · ' + c.p.bottiglie + ' bt' : ''}</b>${esc(c.v.nome)}</div>`).join('')}</div>`;
+  }).join('') || '<div class="card empty small">Nessun vino in questo frigo</div>');
+}
+async function caricaFileDove(){
+  const f = $('doveFile').files[0]; if (!f) return toast('Scegli prima un file CSV', true);
+  try { const r = await api('/api/posizioni', {csv: await f.text()}); toast(`Posizioni aggiornate: ${r.vini} vini`); }
+  catch (e) { return; }
+  await caricaDove(); carica();
+}
+async function ripristinaDove(){
+  await fetch('/api/posizioni', {method:'DELETE'}); toast("Tornato all'elenco originale"); await caricaDove(); carica();
+}
 
 // ---------------- storico
 async function caricaStorico(){

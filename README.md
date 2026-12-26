@@ -83,6 +83,14 @@ Tutti i parametri si cambiano dalla scheda. La lista si copia o si stampa.
 
 Il pulsante 🎁 sulla scheda di una bottiglia registra i calici che non passano dalla cassa: bevuti dal personale, offerti, assaggi, rotti o versati. Questi calici contano per arrivare ai 7 della bottiglia ma non come venduti. Il riepilogo per motivo e per persona è in **Storico → Autoconsumo**.
 
+## Dove sono i vini (frighi e cantina)
+
+La scheda **Dove**, per tutti, dice dove prendere ogni vino: esposizione nel Frigo 1 (colonna sinistra 5 °C, destra rossi 14 °C, ripiano dall'alto, posto da sinistra, fila davanti o dietro), scorta nel Frigo 2 (rossi, ripiani in legno) o nel Frigo 3 (nero: bianchi, macerati e bollicine) e bottiglie in Cantina. Si cerca per vino o produttore e si può vedere un frigo ripiano per ripiano. Il pulsante apre lo schema da stampare (`static/schema-frighi.pdf`).
+
+Il posto compare anche nella scelta "Apri bottiglia", sotto ogni bottiglia aperta e, in **Cassa → Calici da abbinare**, accanto ai calici di cui non c'è una bottiglia aperta: l'app cerca la bottiglia con il produttore scelto in cassa (o con l'abbinamento manuale, o con le parole del nome del calice) e dice dove prenderla.
+
+Le posizioni sono in `dati/posizioni-vini.csv` (separatore `;`, UTF-8), colonne: `odoo_product_id; odoo_template_id; nome_odoo; giacenza_<data>; esposizione_frigo; esposizione_colonna; esposizione_ripiano; esposizione_posto; esposizione_fila; esposizione_bottiglie; scorta_frigo; scorta_ripiano; scorta_bottiglie; fuori_frigo_bottiglie; fuori_frigo_luogo`. L'abbinamento con Odoo è per id prodotto (in alternativa per nome uguale). L'amministratore può caricare un CSV nuovo dalla scheda Dove: vale al posto del file finché non preme "Torna all'elenco originale". Le bottiglie per posto sono quelle del giorno dell'elenco; la giacenza vera resta quella di Odoo. Niente di questo scrive su Odoo.
+
 ## Guida per lo staff
 
 `/static/guida.html` si apre dal pulsante **?** nell'app.
