@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS abbinamenti_produttore (
   descrizione TEXT NOT NULL, vino_product_id INTEGER NOT NULL,
   PRIMARY KEY (calice_product_id, produttore));
 -- calici bevuti dal personale, offerti, assaggi o versati: escono dalla bottiglia ma non dalla cassa
+-- vini da spingere, decisi dall'amministratore: P = proponi (ne abbiamo tante), V = vende bene (mai senza)
+CREATE TABLE IF NOT EXISTS evidenza (product_id INTEGER PRIMARY KEY, segno TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS autoconsumo (
   id INTEGER PRIMARY KEY, bottiglia_id INTEGER NOT NULL, product_id INTEGER NOT NULL, nome TEXT NOT NULL,
   calici INTEGER NOT NULL, motivo TEXT NOT NULL, nota TEXT NOT NULL DEFAULT '', utente TEXT, ts TEXT NOT NULL);
@@ -344,15 +346,50 @@ def dove_per_calice(produttore, prodotto="", vino_product_id=None):
     return [{"product_id": v["product_id"], "nome": v["nome"], "posti": v["posti"]} for v in cand[:8]]
 
 
+def segni():
+    """{product_id: 'P'|'V'}. Al primo uso parte dai segni dello schema del 26/12/2026."""
+    vini, *_ = _posizioni()
+    with db() as c:
+        if not c.execute("SELECT 1 FROM impostazioni WHERE chiave='evidenza_iniziale'").fetchone() and vini:
+            per_nome = {v["nome"]: v["product_id"] for v in vini}
+            c.executemany("INSERT OR IGNORE INTO evidenza VALUES (?, ?)",
+                          [(per_nome[n], s) for n, s in posizioni.SEGNI_PER_NOME.items() if n in per_nome])
+            c.execute("INSERT INTO impostazioni VALUES ('evidenza_iniziale', '1')")
+        return {r["product_id"]: r["segno"] for r in c.execute("SELECT * FROM evidenza")}
+
+
 @app.get("/api/posizioni")
 def get_posizioni():
     """Elenco dei vini con i loro posti, per la scheda "Dove" (tutti i dipendenti)."""
     vini, fonte, agg, da = _posizioni()
+    seg = segni()
     with db() as c:
         aperte = {r["product_id"]: r["n"] for r in c.execute(
             "SELECT product_id, COUNT(*) n FROM bottiglie WHERE stato != 'chiusa' GROUP BY product_id")}
-    return {"fonte": fonte, "aggiornato": agg, "da": da, "frighi": posizioni.FRIGHI,
-            "vini": [{**v, "aperte": aperte.get(v["product_id"], 0)} for v in vini]}
+        mapp = {r["product_id"]: r["categoria"] for r in c.execute("SELECT * FROM categoria_prodotto")}
+    return {"fonte": fonte, "aggiornato": agg, "da": da, "frighi": posizioni.FRIGHI, "disegno": posizioni.DISEGNO,
+            "vini": [{**v, "aperte": aperte.get(v["product_id"], 0), "segno": seg.get(v["product_id"], ""),
+                      "categoria": mapp.get(v["product_id"]) or indovina_categoria(v["nome"])} for v in vini]}
+
+
+class Evidenza(BaseModel):
+    product_id: int
+    segno: str = ""
+
+
+@app.post("/api/evidenza")
+def set_evidenza(e: Evidenza, request: Request):
+    """L'amministratore decide quali vini spingere (solo nell'app, non su Odoo)."""
+    solo_admin(request)
+    if e.segno not in ("", "P", "V"):
+        raise HTTPException(400, "Segno non valido")
+    segni()
+    with db() as c:
+        if e.segno:
+            c.execute("INSERT OR REPLACE INTO evidenza VALUES (?, ?)", (e.product_id, e.segno))
+        else:
+            c.execute("DELETE FROM evidenza WHERE product_id=?", (e.product_id,))
+    return {"product_id": e.product_id, "segno": e.segno}
 
 
 class CaricaPosizioni(BaseModel):
@@ -391,9 +428,11 @@ def stock():
     with db() as c:
         mapp = {r["product_id"]: r["categoria"] for r in c.execute("SELECT * FROM categoria_prodotto")}
     pos = categorie_pos() if any(v["id"] not in mapp and not v.get("categ") for v in vini) else {}
+    seg = segni()
     for v in vini:
         v["categoria"] = mapp.get(v["id"]) or v.get("categ") or indovina_categoria(v["name"], pos.get(v["id"], ""))
         v["dove"] = dove(v["id"], v["name"])
+        v["segno"] = seg.get(v["id"], "")
     return vini
 
 
