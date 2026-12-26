@@ -1,4 +1,5 @@
 """Mescita a calice: controllo bottiglie aperte vs calici venduti, collegato a Odoo."""
+import csv
 import logging
 import os
 import re
@@ -13,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import auth
+import posizioni
 from categorie import CALICI_PER_BOTTIGLIA, CATEGORIE, stato_durata
 from odoo_client import OdooClient
 
@@ -283,6 +285,106 @@ def indovina_categoria(nome, cat_pos=""):
     return "bianco_leggero"
 
 
+# ---------------------------------------------------------------- dove sono i vini
+_POS = {"chiave": None, "vini": [], "per_id": {}, "per_nome": {}}
+
+
+def _posizioni():
+    """Posizioni nei frighi e in cantina: il CSV caricato dall'admin se c'è, altrimenti
+    dati/posizioni-vini.csv. Ritorna (vini, fonte, aggiornato, da)."""
+    with db() as c:
+        imp = {r["chiave"]: r["valore"] for r in c.execute(
+            "SELECT * FROM impostazioni WHERE chiave LIKE 'posizioni_%'")}
+    if imp.get("posizioni_csv"):
+        testo, fonte, agg, da = imp["posizioni_csv"], "caricato", imp.get("posizioni_ts"), imp.get("posizioni_da")
+    else:
+        try:
+            testo = posizioni.da_file()
+        except OSError:
+            testo = ""
+        fonte, agg, da = "file", None, None
+    chiave = hash(testo)
+    if _POS["chiave"] != chiave:
+        try:
+            vini = posizioni.leggi(testo) if testo else []
+        except ValueError:
+            logging.getLogger("mescita").warning("file delle posizioni non valido", exc_info=True)
+            vini = []
+        _POS.update(chiave=chiave, vini=vini, per_id={v["product_id"]: v for v in vini},
+                    per_nome={norm(v["nome"]): v for v in vini})
+    return _POS["vini"], fonte, agg, da
+
+
+def dove(product_id, nome=""):
+    """Posti del vino (lista, vuota se non è nell'elenco). Cerca per id Odoo, poi per nome."""
+    _posizioni()
+    v = _POS["per_id"].get(product_id) or _POS["per_nome"].get(norm(nome))
+    return v["posti"] if v else []
+
+
+PAROLE_CALICE = {"calice", "calici", "vino", "vini", "bianco", "rosso", "rose", "100ml", "150ml", "125ml",
+                 "ml", "cr", "cb", "al", "bicchiere", "mescita", "bollicine", "spumante", "di", "del", "della"}
+
+
+def dove_per_calice(produttore, prodotto="", vino_product_id=None):
+    """Bottiglie da cui viene un calice battuto in cassa, con i loro posti.
+    Prima l'abbinamento manuale, poi il produttore scelto in cassa contenuto nel nome
+    della bottiglia, poi le parole del nome del calice (es. "Calice Humar Ribolla")."""
+    vini, *_ = _posizioni()
+    if vino_product_id:
+        v = _POS["per_id"].get(vino_product_id)
+        return [{"product_id": v["product_id"], "nome": v["nome"], "posti": v["posti"]}] if v else []
+    prod = norm(produttore)
+    parole = [p for p in norm(re.sub(r"\(.*?\)|\[.*?\]", " ", prodotto or "")).split()
+              if p not in PAROLE_CALICE and len(p) > 2 and not p.isdigit()]
+    con_parole = lambda vv: [v for v in vv if parole and all(p in norm(v["nome"]).split() for p in parole)]
+    cand = [v for v in vini if prod in norm(v["nome"])] if prod else []
+    # più vini dello stesso produttore: restringe con il nome del calice (es. "Friulano")
+    cand = con_parole(cand) or cand if cand else con_parole(vini)
+    return [{"product_id": v["product_id"], "nome": v["nome"], "posti": v["posti"]} for v in cand[:8]]
+
+
+@app.get("/api/posizioni")
+def get_posizioni():
+    """Elenco dei vini con i loro posti, per la scheda "Dove" (tutti i dipendenti)."""
+    vini, fonte, agg, da = _posizioni()
+    with db() as c:
+        aperte = {r["product_id"]: r["n"] for r in c.execute(
+            "SELECT product_id, COUNT(*) n FROM bottiglie WHERE stato != 'chiusa' GROUP BY product_id")}
+    return {"fonte": fonte, "aggiornato": agg, "da": da, "frighi": posizioni.FRIGHI,
+            "vini": [{**v, "aperte": aperte.get(v["product_id"], 0)} for v in vini]}
+
+
+class CaricaPosizioni(BaseModel):
+    csv: str
+
+
+@app.post("/api/posizioni")
+def carica_posizioni(p: CaricaPosizioni, request: Request):
+    """L'admin carica un nuovo elenco delle posizioni (CSV). Non scrive su Odoo."""
+    solo_admin(request)
+    try:
+        vini = posizioni.leggi(p.csv)
+    except (ValueError, csv.Error) as e:
+        raise HTTPException(400, f"File non valido: {e}")
+    with db() as c:
+        # nella tabella impostazioni di auth.py (chiave, valore)
+        c.executemany("INSERT OR REPLACE INTO impostazioni VALUES (?, ?)",
+                      [("posizioni_csv", p.csv.lstrip("\ufeff")),
+                       ("posizioni_ts", datetime.now().isoformat(timespec="seconds")),
+                       ("posizioni_da", chi(request))])
+    return {"vini": len(vini)}
+
+
+@app.delete("/api/posizioni")
+def ripristina_posizioni(request: Request):
+    """Torna all'elenco del repository (dati/posizioni-vini.csv)."""
+    solo_admin(request)
+    with db() as c:
+        c.execute("DELETE FROM impostazioni WHERE chiave LIKE 'posizioni_%'")
+    return {"ok": True}
+
+
 @app.get("/api/stock")
 def stock():
     vini = odoo.vini_in_stock()
@@ -291,6 +393,7 @@ def stock():
     pos = categorie_pos() if any(v["id"] not in mapp and not v.get("categ") for v in vini) else {}
     for v in vini:
         v["categoria"] = mapp.get(v["id"]) or v.get("categ") or indovina_categoria(v["name"], pos.get(v["id"], ""))
+        v["dove"] = dove(v["id"], v["name"])
     return vini
 
 
@@ -337,6 +440,7 @@ def bottiglie_aperte():
     vendita = prezzi_vendita({b["product_id"] for b in out})
     for b in out:
         b["prezzo_vendita"] = vendita.get(b["product_id"])
+        b["dove"] = dove(b["product_id"], b["nome"])
     return out
 
 
@@ -703,8 +807,13 @@ def pos_calici():
                 v["calici_aperti"] += r["qty"]
         else:
             k = (r["product_id"], norm(r.get("produttore")))
-            d = da_abbinare.setdefault(k, {"calice_product_id": r["product_id"], "prodotto": r["prodotto"],
-                                           "produttore": r.get("produttore") or "", "qty": 0, "esito": esito})
+            if k not in da_abbinare:
+                manuale = next((abb[x] for x in ((r["product_id"], k[1]), (0, k[1]), (r["product_id"], ""))
+                                if x in abb and (x[0] or x[1])), None)
+                da_abbinare[k] = {"calice_product_id": r["product_id"], "prodotto": r["prodotto"],
+                                  "produttore": r.get("produttore") or "", "qty": 0, "esito": esito,
+                                  "dove": dove_per_calice(r.get("produttore"), r["prodotto"], manuale)}
+            d = da_abbinare[k]
             d["qty"] += r["qty"]
         o = ordini.setdefault(r["ordine"], {"ordine": r["ordine"], "tavolo": r["tavolo"],
                                            "stato": r["stato"], "righe": []})
