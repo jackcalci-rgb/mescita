@@ -359,7 +359,7 @@ def segni():
 
 
 @app.get("/api/posizioni")
-def get_posizioni():
+def get_posizioni(request: Request):
     """Elenco dei vini con i loro posti, per la scheda "Dove" (tutti i dipendenti)."""
     vini, fonte, agg, da = _posizioni()
     seg = segni()
@@ -368,6 +368,7 @@ def get_posizioni():
             "SELECT product_id, COUNT(*) n FROM bottiglie WHERE stato != 'chiusa' GROUP BY product_id")}
         mapp = {r["product_id"]: r["categoria"] for r in c.execute("SELECT * FROM categoria_prodotto")}
     return {"fonte": fonte, "aggiornato": agg, "da": da, "frighi": posizioni.FRIGHI, "disegno": posizioni.DISEGNO,
+            "puo_spostare": puo_spostare(request),
             "vini": [{**v, "aperte": aperte.get(v["product_id"], 0), "segno": seg.get(v["product_id"], ""),
                       "categoria": mapp.get(v["product_id"]) or indovina_categoria(v["nome"])} for v in vini]}
 
@@ -392,31 +393,78 @@ def set_evidenza(e: Evidenza, request: Request):
     return {"product_id": e.product_id, "segno": e.segno}
 
 
+# Chi può spostare i vini e caricare l'elenco delle posizioni: i nomi in MESCITA_CHI_SPOSTA
+# (separati da virgola, es. "Jack"); se è vuoto, gli amministratori.
+CHI_SPOSTA = [n.strip().lower() for n in os.getenv("MESCITA_CHI_SPOSTA", "").split(",") if n.strip()]
+
+
+def puo_spostare(request: Request):
+    u = request.state.utente
+    if CHI_SPOSTA:
+        return u["nome"].strip().lower() in CHI_SPOSTA
+    return u["ruolo"] == "admin"
+
+
+def solo_chi_sposta(request: Request):
+    if not puo_spostare(request):
+        raise HTTPException(403, "Solo chi gestisce la cantina può spostare i vini")
+
+
+def _salva_posizioni(c, testo, request):
+    # nella tabella impostazioni di auth.py (chiave, valore)
+    c.executemany("INSERT OR REPLACE INTO impostazioni VALUES (?, ?)",
+                  [("posizioni_csv", testo.lstrip("\ufeff")),
+                   ("posizioni_ts", datetime.now().isoformat(timespec="seconds")),
+                   ("posizioni_da", chi(request))])
+
+
+class Sposta(BaseModel):
+    product_id: int
+    tipo: str                        # esposizione | scorta | togli_esposizione
+    frigo: str = ""
+    colonna: str = ""
+    ripiano: Optional[int] = None
+    posto: Optional[int] = None
+    fila: str = ""
+    bottiglie: Optional[int] = None
+
+
+@app.post("/api/posizioni/sposta")
+def sposta_vino(s: Sposta, request: Request):
+    """Sposta un vino nel disegno dei frighi (se il posto è occupato, i due vini si scambiano).
+    L'elenco modificato vale al posto del file, come un CSV caricato. Non scrive su Odoo."""
+    solo_chi_sposta(request)
+    vini, *_ = _posizioni()
+    try:
+        nuovi = posizioni.sposta(vini, s.product_id, dict(s))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    with db() as c:
+        _salva_posizioni(c, posizioni.scrivi(nuovi), request)
+    return get_posizioni(request)
+
+
 class CaricaPosizioni(BaseModel):
     csv: str
 
 
 @app.post("/api/posizioni")
 def carica_posizioni(p: CaricaPosizioni, request: Request):
-    """L'admin carica un nuovo elenco delle posizioni (CSV). Non scrive su Odoo."""
-    solo_admin(request)
+    """Carica un nuovo elenco delle posizioni (CSV). Non scrive su Odoo."""
+    solo_chi_sposta(request)
     try:
         vini = posizioni.leggi(p.csv)
     except (ValueError, csv.Error) as e:
         raise HTTPException(400, f"File non valido: {e}")
     with db() as c:
-        # nella tabella impostazioni di auth.py (chiave, valore)
-        c.executemany("INSERT OR REPLACE INTO impostazioni VALUES (?, ?)",
-                      [("posizioni_csv", p.csv.lstrip("\ufeff")),
-                       ("posizioni_ts", datetime.now().isoformat(timespec="seconds")),
-                       ("posizioni_da", chi(request))])
+        _salva_posizioni(c, p.csv, request)
     return {"vini": len(vini)}
 
 
 @app.delete("/api/posizioni")
 def ripristina_posizioni(request: Request):
     """Torna all'elenco del repository (dati/posizioni-vini.csv)."""
-    solo_admin(request)
+    solo_chi_sposta(request)
     with db() as c:
         c.execute("DELETE FROM impostazioni WHERE chiave LIKE 'posizioni_%'")
     return {"ok": True}

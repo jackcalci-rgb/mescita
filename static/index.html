@@ -197,6 +197,10 @@ dialog::backdrop{background:rgba(27,25,24,.45);backdrop-filter:blur(2px)}
 .fr-die{background:#5b3322;color:#f6ead6;font-weight:500;border-top:1px solid #7a4b35}
 .fr-av:disabled,.fr-die:disabled{cursor:default;opacity:1}.fr-die{flex:1}.fr-av{min-height:50px}
 .esaur{opacity:.45;text-decoration:line-through}
+.mov{outline:3px solid #d9622b;outline-offset:-3px}
+.sposta-bar{position:sticky;top:64px;z-index:5;display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.sposta-box{border-top:1px solid var(--line);margin-top:12px;padding-top:4px}
+.sposta-box .row{gap:8px;flex-wrap:wrap}.sposta-box select,.sposta-box input{width:auto}
 .fr-regole{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 18px;margin:12px 0 4px;font-size:12.5px}
 .fr-regole b{display:block;margin-bottom:3px}.fr-regole .segno{width:17px;height:17px;font-size:10px;margin-right:4px}
 .frigo-s{border:12px solid #5b3322;border-top-width:10px;background:#fbf4e8;border-radius:0 0 10px 10px}
@@ -283,7 +287,7 @@ dialog::backdrop{background:rgba(27,25,24,.45);backdrop-filter:blur(2px)}
     <div id="doveSpingi"></div>
     <div id="doveLista"></div>
     <p class="muted small" id="doveFonte"></p>
-    <div class="card solo-admin" hidden style="margin-top:14px">
+    <div class="card" id="doveAdmin" hidden style="margin-top:14px">
       <h3 style="margin-top:0">Aggiorna le posizioni</h3>
       <p class="small muted" style="margin-top:-4px">Carica un nuovo file CSV con le stesse colonne (separatore ";"). Vale subito per tutti. L'app non scrive niente su Odoo.</p>
       <div class="row" style="gap:8px"><input type="file" id="doveFile" accept=".csv,text/csv" style="width:auto">
@@ -756,6 +760,7 @@ function segnoHtml(s){ return s ? `<span class="segno s-${s}" title="${s === 'P'
 async function caricaDove(){
   try { DOVE = await api('/api/posizioni'); } catch (e) { return; }
   $('doveReset').hidden = DOVE.fonte !== 'caricato';
+  $('doveAdmin').hidden = !DOVE.puo_spostare;
   $('doveFonte').textContent = DOVE.fonte === 'caricato'
     ? `Elenco caricato il ${new Date(DOVE.aggiornato).toLocaleString('it-IT')}${DOVE.da ? ' da ' + DOVE.da : ''} · ${DOVE.vini.length} vini. Le bottiglie per posto sono quelle del giorno dell'elenco.`
     : `Elenco del 26/12/2026 · ${DOVE.vini.length} vini. Le bottiglie per posto sono quelle di quel giorno; la giacenza vera è quella di Odoo. Qualche posto può cambiare dopo la prova nei frighi.`;
@@ -794,25 +799,26 @@ function frigoEsposizione(){
     const nr = Math.max(4, ...Object.keys(rip).map(Number));
     let out = '';
     for (let r = 1; r <= nr; r++) {
-      const posti = rip[r] || {}, np = Math.max(0, ...Object.keys(posti).map(Number));
+      const posti = rip[r] || {}, np = Math.max(0, ...Object.keys(posti).map(Number)) + (SPOSTA ? 1 : 0);
       const [nome, colore] = conf[r] || ['Ripiano ' + r, '#6b4a36'];
       out += `<div class="fr-rip"><div class="fr-lab" style="background:${colore}">${esc(nome)}</div><div class="fr-posti" style="grid-template-columns:repeat(${Math.max(np, 1)}, 88px)">`;
       for (let k = 1; k <= np; k++) {
         const c = posti[k] || {}, a = c.davanti, d = c.dietro, s = (a && a.segno) || '';
         out += `<div class="fr-posto">
           <div class="fr-vetro">${segnoHtml(s)}${a ? bott(a, 54, true) : ''}${d ? bott(d, 46, true) : a && postoEsp(a).bottiglie > 1 ? bott(a, 46, true) : ''}</div>
-          <button class="fr-av ${a && esaurito(a) ? 'esaur' : ''}" ${a ? `onclick="schedaVino(${a.product_id})"` : 'disabled'}>${a ? esc(breve(a.nome)) : '<span class="muted">vuoto</span>'}</button>
-          <button class="fr-die ${d && esaurito(d) ? 'esaur' : ''}" ${d ? `onclick="schedaVino(${d.product_id})"` : a ? `onclick="schedaVino(${a.product_id})"` : 'disabled'}>${d ? `${d.segno ? `<b>${d.segno}</b> ` : ''}${esc(breve(d.nome))}` : a && postoEsp(a).bottiglie > 1 ? 'Lo stesso vino' : '—'}</button></div>`;
+          <button class="fr-av ${a && esaurito(a) ? 'esaur' : ''} ${a && a.product_id === SPOSTA ? 'mov' : ''}" onclick="cella(${a ? a.product_id : 0}, '${col}', ${r}, ${k}, 'davanti')" ${a || SPOSTA ? '' : 'disabled'}>${a ? esc(breve(a.nome)) : `<span class="muted">${SPOSTA ? '+ qui' : 'vuoto'}</span>`}</button>
+          <button class="fr-die ${d && esaurito(d) ? 'esaur' : ''} ${d && d.product_id === SPOSTA ? 'mov' : ''}" onclick="cella(${d ? d.product_id : a && !SPOSTA ? a.product_id : 0}, '${col}', ${r}, ${k}, 'dietro')" ${d || a || SPOSTA ? '' : 'disabled'}>${d ? `${d.segno ? `<b>${d.segno}</b> ` : ''}${esc(breve(d.nome))}` : SPOSTA ? '+ qui dietro' : a && postoEsp(a).bottiglie > 1 ? 'Lo stesso vino' : '—'}</button></div>`;
       }
       out += `</div></div>`;
     }
     return `<div class="fr-pan ${col}">${out}</div>`;
   };
   const cols = Object.keys(D.colonne);
-  return `<div class="fr-head" style="background:#f0b429;color:#231815"><b>${esc(D.titolo)}</b><span>${esc(D.sotto)}</span><span class="fr-nota">${esc(D.nota)}</span></div>
+  const mv = SPOSTA && DOVE.vini.find(v => v.product_id === SPOSTA);
+  return `${mv ? `<div class="alert sposta-bar">${ic('pin')}<div class="grow">Stai spostando <b>${esc(breve(mv.nome))}</b>: tocca il posto nuovo, davanti o dietro. Se è occupato, i due vini si scambiano di posto${mv.posti.some(p => p.tipo === 'esposizione') ? '' : ' (l\'altro esce dall\'esposizione e resta in scorta)'}.</div><button class="btn-ghost btn-sm" onclick="annullaSposta()">Annulla</button></div>` : ''}<div class="fr-head" style="background:#f0b429;color:#231815"><b>${esc(D.titolo)}</b><span>${esc(D.sotto)}</span><span class="fr-nota">${esc(D.nota)}</span></div>
     <div class="fr-scroll"><div class="frigo esposizione">${cols.map(pannello).join('')}</div></div>
     <div class="fr-regole"><div><b>Cosa consigliare</b>${segnoHtml('P')} Proponi: ne abbiamo tante.<br>${segnoHtml('V')} Vende bene: mai senza.</div>${D.regole.map(([t, x]) => `<div><b>${esc(t)}</b>${esc(x)}</div>`).join('')}</div>
-    ${ME.ruolo === 'admin' ? '<p class="small muted">Tocca un vino per decidere se spingerlo (P) o segnarlo come vende bene (V). Vale subito per tutti.</p>' : '<p class="small muted">Tocca un vino per vedere tutti i suoi posti.</p>'}`;
+    ${ME.ruolo === 'admin' ? `<p class="small muted">Tocca un vino per decidere se spingerlo (P) o segnarlo come vende bene (V)${DOVE.puo_spostare ? ' e per spostarlo' : ''}. Vale subito per tutti.</p>` : '<p class="small muted">Tocca un vino per vedere tutti i suoi posti.</p>'}`;
 }
 // bottiglie sdraiate impilate a piramide, come nello schema (al massimo tre file)
 function piramide(bb){
@@ -843,6 +849,33 @@ function frigoScorta(f){
     <div class="frigo-s ${D.stile}">${righe || '<div class="muted small" style="padding:20px">Nessun vino in questo frigo</div>'}</div>
     ${D.come ? `<p class="small"><b>Come si carica:</b> ${esc(D.come)}</p>` : ''}`;
 }
+let SPOSTA = 0;
+function cella(pid, col, r, k, fila){
+  if (SPOSTA) return spostaVino({product_id: SPOSTA, tipo: 'esposizione', frigo: '1', colonna: col, ripiano: r, posto: k, fila});
+  if (pid) schedaVino(pid);
+}
+function iniziaSposta(pid){ SPOSTA = pid; chiudiDlg(); DOVE_F = '1'; $('doveCerca').value = ''; disegnaDove(); const b = document.querySelector('.sposta-bar'); if (b) b.scrollIntoView({block: 'start', behavior: 'smooth'}); }
+function annullaSposta(){ SPOSTA = 0; disegnaDove(); }
+async function spostaVino(dati){
+  try { DOVE = await api('/api/posizioni/sposta', dati); } catch (e) { return; }
+  SPOSTA = 0; chiudiDlg(); toast('Vino spostato'); disegnaDove();
+  $('doveReset').hidden = false;
+  STOCK = await api('/api/stock'); BOTT = await api('/api/bottiglie'); disegnaBottiglie();
+}
+function salvaScorta(pid){
+  spostaVino({product_id: pid, tipo: 'scorta', frigo: $('scFrigo').value, ripiano: +$('scRip').value || null, bottiglie: $('scN').value === '' ? null : +$('scN').value});
+}
+function boxSposta(v){
+  const e = v.posti.find(p => p.tipo === 'esposizione'), sc = v.posti.find(p => p.tipo === 'scorta') || {};
+  return `<div class="sposta-box"><h3 style="margin-bottom:6px">Sposta</h3>
+    <div class="row"><button class="btn btn-sm" onclick="iniziaSposta(${v.product_id})">${ic('pin')}${e ? 'Cambia posto in esposizione' : 'Metti in esposizione'}</button>
+      ${e ? `<button class="btn-ghost btn-sm" onclick="spostaVino({product_id:${v.product_id}, tipo:'togli_esposizione'})">Togli dall'esposizione</button>` : ''}</div>
+    <div class="row" style="margin-top:10px"><span class="small muted">Scorta</span>
+      <select id="scFrigo"><option value="">nessuna</option><option value="2" ${sc.frigo === '2' ? 'selected' : ''}>Frigo rossi</option><option value="3" ${sc.frigo === '3' ? 'selected' : ''}>Frigo esterno</option></select>
+      <select id="scRip">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${sc.ripiano === n ? 'selected' : ''}>ripiano ${n}</option>`).join('')}</select>
+      <input id="scN" type="number" min="0" max="99" inputmode="numeric" style="width:70px" value="${sc.bottiglie ?? ''}" placeholder="bt"><span class="small muted">bottiglie</span>
+      <button class="btn-ghost btn-sm" onclick="salvaScorta(${v.product_id})">Salva</button></div></div>`;
+}
 function schedaVino(pid){
   const v = DOVE.vini.find(x => x.product_id === pid); if (!v) return;
   const st = STOCK.find(x => x.id === pid);
@@ -856,6 +889,7 @@ function schedaVino(pid){
       <button class="${!v.segno ? 'on' : ''}" onclick="salvaSegno(${pid}, '')">Nessuno</button></div>
       <p class="small muted">P: ne abbiamo tante, va proposto. V: vende bene, non deve mai mancare.</p>`
     : (v.segno ? `<p>${segnoHtml(v.segno)} ${v.segno === 'P' ? 'Da proporre: ne abbiamo tante.' : 'Vende bene: non deve mai mancare.'}</p>` : '')}
+    ${DOVE.puo_spostare ? boxSposta(v) : ''}
     <div class="foot"><button class="btn-ghost" onclick="chiudiDlg()">Chiudi</button></div>`);
 }
 async function salvaSegno(pid, s){

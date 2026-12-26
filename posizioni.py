@@ -128,3 +128,81 @@ def testo_posto(p):
 def da_file():
     with open(FILE, encoding="utf-8-sig") as f:
         return f.read()
+
+
+COLONNE = ["odoo_product_id", "odoo_template_id", "nome_odoo", "giacenza_file",
+           "esposizione_frigo", "esposizione_colonna", "esposizione_ripiano", "esposizione_posto",
+           "esposizione_fila", "esposizione_bottiglie", "scorta_frigo", "scorta_ripiano", "scorta_bottiglie",
+           "fuori_frigo_bottiglie", "fuori_frigo_luogo"]
+
+
+def scrivi(vini, col_giacenza="giacenza_file"):
+    """Il contrario di leggi(): rimette l'elenco in CSV (stesso formato, separatore ';')."""
+    out = io.StringIO()
+    w = csv.writer(out, delimiter=";", lineterminator="\n")
+    w.writerow([col_giacenza if c == "giacenza_file" else c for c in COLONNE])
+    for v in vini:
+        e = next((p for p in v["posti"] if p["tipo"] == "esposizione"), None)
+        s = next((p for p in v["posti"] if p["tipo"] == "scorta"), None)
+        f = next((p for p in v["posti"] if p["tipo"] == "fuori"), None)
+        val = lambda x: "" if x is None else x
+        w.writerow([v["product_id"], val(v.get("template_id")), v["nome"], val(v.get("giacenza_file")),
+                    *(e and [e["frigo"], e.get("colonna", ""), val(e.get("ripiano")), val(e.get("posto")),
+                             e.get("fila", ""), e.get("bottiglie") or 1] or ["", "", "", "", "", 0]),
+                    *(s and [s["frigo"], val(s.get("ripiano")), s.get("bottiglie") or 0] or ["", "", 0]),
+                    f["bottiglie"] if f else 0, f["luogo"] if f else ""])
+    return out.getvalue()
+
+
+def sposta(vini, product_id, dove):
+    """Sposta un vino e ritorna la lista aggiornata (non tocca l'originale).
+
+    dove = {"tipo": "esposizione", "frigo", "colonna", "ripiano", "posto", "fila"}: se il posto è
+           occupato i due vini si scambiano (l'altro va dove era questo, o resta senza esposizione);
+           {"tipo": "scorta", "frigo", "ripiano", "bottiglie"}: cambia la scorta (frigo vuoto = nessuna);
+           {"tipo": "togli_esposizione"}: il vino esce dall'esposizione.
+    """
+    import copy
+    vini = copy.deepcopy(vini)
+    v = next((x for x in vini if x["product_id"] == product_id), None)
+    if not v:
+        raise ValueError("Vino non trovato nell'elenco delle posizioni")
+    def esp(x):
+        return next((p for p in x["posti"] if p["tipo"] == "esposizione"), None)
+    def metti(x, p, tipo="esposizione"):
+        x["posti"] = [q for q in x["posti"] if q["tipo"] != tipo] + ([p] if p else [])
+    tipo = dove.get("tipo")
+    if tipo == "esposizione":
+        nuovo = {"tipo": "esposizione", "frigo": str(dove.get("frigo") or "1"), "colonna": dove.get("colonna") or "",
+                 "ripiano": _int(dove.get("ripiano")), "posto": _int(dove.get("posto")),
+                 "fila": dove.get("fila") or "davanti", "bottiglie": 1}
+        if not nuovo["ripiano"] or not nuovo["posto"]:
+            raise ValueError("Ripiano e posto sono obbligatori")
+        chiave = lambda p: (p["frigo"], p.get("colonna", ""), p.get("ripiano"), p.get("posto"), p.get("fila") or "davanti")
+        vecchio = esp(v)
+        altro = next((x for x in vini if x is not v and esp(x) and chiave(esp(x)) == chiave(nuovo)), None)
+        if vecchio:
+            nuovo["bottiglie"] = vecchio.get("bottiglie") or 1
+        if altro:
+            pa = esp(altro)
+            metti(altro, {**vecchio, "bottiglie": pa.get("bottiglie") or 1} if vecchio else None)
+        metti(v, nuovo)
+    elif tipo == "scorta":
+        frigo = str(dove.get("frigo") or "").strip()
+        if frigo:
+            vecchia = next((p for p in v["posti"] if p["tipo"] == "scorta"), {})
+            b = _int(dove.get("bottiglie"))
+            metti(v, tipo="scorta", p={"tipo": "scorta", "frigo": frigo, "ripiano": _int(dove.get("ripiano")),
+                      "bottiglie": b if b is not None else vecchia.get("bottiglie", 0)})
+        else:
+            v["posti"] = [q for q in v["posti"] if q["tipo"] != "scorta"]
+    elif tipo == "togli_esposizione":
+        v["posti"] = [q for q in v["posti"] if q["tipo"] != "esposizione"]
+    else:
+        raise ValueError("Spostamento non valido")
+    ordine = {"esposizione": 0, "scorta": 1, "fuori": 2}
+    for x in vini:
+        x["posti"].sort(key=lambda p: ordine[p["tipo"]])
+        for p in x["posti"]:
+            p["testo"] = testo_posto(p)
+    return vini
